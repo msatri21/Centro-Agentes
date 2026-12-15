@@ -48,9 +48,9 @@ const HISTORIA = [
   { id: 'a', quien: 'opencode:opencode/deepseek-v4.1-flash-free', sub: 1, ini: 6, fin: 20, nota: [24, 9], ti: 24000, to: 300, lineas: ['› editando productos.py', '› python test_calc.py', 'ok: 4 pass'] },
   { id: 'b', quien: 'ollama:gpt-oss:120b-cloud', sub: 2, ini: 6, fin: 10, error: true, ti: 100, to: 0, lineas: ['escribiendo…', '✗ 429: sin cupo'] },
   { id: 'e', quien: 'hermes:nous/poolside/laguna-s-2.1:free', sub: 2, ini: 11, fin: 30, nota: [34, 8], ti: 52000, to: 900, lineas: ['› relevo: subtarea 2', '› leyendo README.md', 'ok'] },
-  { id: 'c', quien: 'opencode:opencode/glm-5.3-flash-free', sub: 3, ini: 7, fin: 24, nota: [28, 9], ti: 31000, to: 410, lineas: ['› test_calc.py', '› python -m pytest', 'ok: 6 pass'] },
-  { id: 'd', quien: 'opencode:opencode/minimax-m3.1-flash-free', sub: 4, ini: 8, fin: 46, callado: [18, 40], nota: [50, 8], ti: 40000, to: 520, lineas: ['› productos.py', '› raiz(x) con validación', 'ok: 3 pass'] },
-  { id: 'g', quien: 'opencode:opencode/nemotron-3-ultra-free', sub: 5, ini: 8, fin: 42, pendiente: [16, 34, 'pregunta', '¿Valido las entradas con una expresión regular o con una librería?', { opciones: ['Expresión regular', 'Librería'] }], nota: [46, 9], ti: 36000, to: 380, lineas: ['› validar.py', '› esperando tu respuesta…', 'ok: 5 pass'] },
+  { id: 'c', quien: 'opencode:opencode/hy4-flash-free', sub: 3, ini: 7, fin: 24, nota: [28, 9], ti: 31000, to: 410, lineas: ['› test_calc.py', '› python -m pytest', 'ok: 6 pass'] },
+  { id: 'd', quien: 'opencode:opencode/mimo-v2.6-flash-free', sub: 4, ini: 8, fin: 46, callado: [18, 40], nota: [50, 8], ti: 40000, to: 520, lineas: ['› productos.py', '› raiz(x) con validación', 'ok: 3 pass'] },
+  { id: 'g', quien: 'opencode:opencode/nemotron-3.5-lightning-free', sub: 5, ini: 8, fin: 42, pendiente: [16, 34, 'pregunta', '¿Valido las entradas con una expresión regular o con una librería?', { opciones: ['Expresión regular', 'Librería'] }], nota: [46, 9], ti: 36000, to: 380, lineas: ['› validar.py', '› esperando tu respuesta…', 'ok: 5 pass'] },
   { id: 'h', quien: 'opencode:opencode/big-pickle', sub: 6, ini: 9, fin: 48, pendiente: [22, 38, 'permiso', 'Quiere instalar pm2 en todo el sistema', { detalle: 'npm install --global pm2', categoria: 'instalar' }], nota: [52, 7], ti: 45000, to: 610, lineas: ['› deploy.sh', '› necesita instalar pm2', 'ok'] },
   { id: 'k', quien: 'codex:chatgpt', sub: 6, ini: 54, fin: 62, nota: [66, 9], ti: 18000, to: 260, lineas: ['› revisando deploy.sh', '› shellcheck deploy.sh', 'ok'] },
 ]
@@ -60,7 +60,7 @@ const OBJETIVO = 'Calculadora completa hecha por varios agentes (demo)'
 const ANTERIOR = { objetivo: 'Pantalla de inicio de sesión (demo)', subtareas: [{ n: 1, titulo: 'Formulario', estado: 'solucionado' }, { n: 2, titulo: 'Validaciones', estado: 'solucionado' }, { n: 3, titulo: 'Pruebas', estado: 'solucionado' }] }
 const trabajosAnteriores = base => [
   { id: 'p1', trabajador: 'hermes:nous/poolside/laguna-s-2.1:free', categoria: 'demo', tarea: 'Formulario', estado: 'listo', inicio: base - 600_000, ms: 41_000, subtarea: 1, puntaje: 9, tokensIn: 30000, tokensOut: 700, salida: 'ok', plan: ANTERIOR.objetivo },
-  { id: 'p2', trabajador: 'opencode:opencode/glm-5.3-flash-free', categoria: 'demo', tarea: 'Validaciones', estado: 'listo', inicio: base - 590_000, ms: 33_000, subtarea: 2, puntaje: 8, tokensIn: 22000, tokensOut: 400, salida: 'ok', plan: ANTERIOR.objetivo },
+  { id: 'p2', trabajador: 'opencode:opencode/deepseek-v4.1-flash-free', categoria: 'demo', tarea: 'Validaciones', estado: 'listo', inicio: base - 590_000, ms: 33_000, subtarea: 2, puntaje: 8, tokensIn: 22000, tokensOut: 400, salida: 'ok', plan: ANTERIOR.objetivo },
   { id: 'p3', trabajador: 'codex:chatgpt', categoria: 'demo', tarea: 'Pruebas', estado: 'error', inicio: base - 580_000, ms: 8_000, subtarea: 3, tokensIn: 100, tokensOut: 0, salida: '✗ sin cupo', plan: ANTERIOR.objetivo },
 ]
 
