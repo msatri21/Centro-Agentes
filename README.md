@@ -21,7 +21,7 @@ Reabre las sesiones de Claude Code. En cualquier chat: `/mst` abre el panel y la
 | Agente | Instalación | Notas |
 |---|---|---|
 | Ollama | [ollama.com](https://ollama.com) y `ollama signin` | Los modelos `:cloud` del plan Free son gratis |
-| OpenCode | `npm i -g opencode-ai` | Usa sus propios modelos gratuitos (`opencode/...-free`), sin clave y sin Ollama. Ollama es opcional (ver el final) |
+| OpenCode | `npm i -g opencode-ai` | Usa modelos gratis de OpenCode Zen (`opencode/...`) y los contributor (`opencode-go/...-contributor...`), sin clave. Los del plan Go son opcionales (ver abajo). Ollama es opcional (ver el final) |
 | Hermes Agent | en `~/.hermes` (proveedor `ollama-local` en su `config.yaml`) | Usa tu Ollama, sin clave |
 | Aider | `uv tool install aider-chat` en `~/.aider` | Usa tu Ollama, sin clave |
 | Codex | `npm i -g @openai/codex` y `codex login` con tu cuenta de ChatGPT | Cupo gratis limitado de tu cuenta; si no hay sesión o se acaba, usa tu Ollama |
@@ -153,6 +153,17 @@ Se guarda en `~/.centro-agentes/catalogo.json`. Se rehace si pasan 24 h o si cam
 
 En la configuración del plugin: modelos de cada agente, tiempo máximo por tarea, minutos sin señales de vida antes de escalar un agente (`inactividadMin`), proxy y certificado de empresa, presupuesto de tokens de Claude por chat, catálogo de modelos en línea (`catalogoEnLinea`, activo por defecto) y un tema de [ntfy.sh](https://ntfy.sh) opcional para avisos al móvil.
 
+### Modelos de OpenCode (clases)
+
+Por defecto OpenCode usa solo modelos gratis de su propio servicio (Zen/Go), nunca modelos de pago por token:
+
+- **gratis** (`opencode/...` con precio 0): modelos de OpenCode Zen, gratis.
+- **contributor** (`opencode-go/...` con precio 0): gratis, pero OpenCode puede entrenar con tus prompts (aceptas compartir datos a cambio de uso).
+- **go** (`opencode-go/...` con precio > 0, plan Go): de pago por suscripción, **no son ilimitados**. Tienen topes de uso (20% por 5 horas, 50% semanal y 50% mensual, y límite en dólares por modelo). Solo se añaden si activas `opencodeIncluirGo`; se ponen después de los gratis.
+- **paga** (precio por token, p. ej. modelos de pago de Zen): **no se usan nunca**.
+
+Si fijas `opencodeModels` a mano, se usa tu lista tal cual (y `opencodeIncluirGo` no añade nada).
+
 ## Cómo arranca /mst y el cerebro global
 
 1. **El enlace primero.** Al escribir `/mst <tarea>`, lo primero que ves es el enlace del centro de agentes de ese chat (y el jefe lo repite como su primer mensaje).
@@ -238,7 +249,7 @@ El plan funciona igual que con Claude de jefe: el mismo `mst-tareas.json`, las m
 
    `timeout` es en milisegundos y cubre también la ejecución: repartir y esperar a los agentes tarda minutos, y una consulta de un agente puede esperar hasta 15 min al usuario (por eso son 20 min).
 2. Copia `opencode/agents/jefe.md` y `opencode/commands/mst.md` de este repo a `~/.config/opencode/agents/` y `~/.config/opencode/commands/`: el agente `jefe` (modo `primary`, modelo `opencode/deepseek-v4.1-flash-free`, uno de los gratuitos de OpenCode) lleva el protocolo, y `/mst` le pasa la tarea.
-3. Opcional, en `~/.centro-agentes/opencode-jefe.json`: `{ "ntfyTema": "...", "conClaude": false, "timeoutMin": 8, "inactividadMin": 40 }`.
+3. Opcional, en `~/.centro-agentes/opencode-jefe.json`: `{ "ntfyTema": "...", "conClaude": false, "timeoutMin": 8, "inactividadMin": 40, "opencodeIncluirGo": false }`.
 
 OpenCode no tiene un mensaje que despierte al jefe como el plugin de Claude: el aviso del grupo y las escaladas llegan pegados en el campo `avisos_web` de la siguiente respuesta de cualquier herramienta. Para esperar sin sondear, el jefe usa `estado` con `esperar_seg` (hasta 60): vuelve antes en cuanto termina un encargo consultado o llega un aviso.
 

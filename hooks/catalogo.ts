@@ -1,9 +1,13 @@
-﻿export type Agente = 'ollama' | 'opencode' | 'hermes' | 'aider' | 'codex' | 'claude'
+﻿import { clasificarOpencode } from './opencode-modelos.ts'
+import type { ClaseModelo, ModeloGo, ModeloZen } from './opencode-modelos.ts'
+
+export type { ClaseModelo }
+export type Agente = 'ollama' | 'opencode' | 'hermes' | 'aider' | 'codex' | 'claude'
 export type Capacidad = 'imagen' | 'herramientas' | 'razonamiento'
 export const CAPACIDADES: readonly Capacidad[] = ['imagen', 'herramientas', 'razonamiento']
 export type Origen = 'ollama' | 'models.dev' | 'plugin'
 export type Capacidades = Partial<Record<Capacidad, boolean>>
-export type EntradaModelo = { agente: Agente; modelo: string; capacidades: Capacidades; contexto?: number; origen?: Origen; verificado?: string; precio?: { entrada: number; salida: number; cache?: number; fuente: string } }
+export type EntradaModelo = { agente: Agente; modelo: string; capacidades: Capacidades; contexto?: number; origen?: Origen; verificado?: string; precio?: { entrada: number; salida: number; cache?: number; fuente: string }; clase?: ClaseModelo; entrena?: boolean; limiteMensualGo?: number }
 export type Fuente = { nombre: string; ok: boolean; fecha: string; nota?: string }
 export type Catalogo = { version: 2; generado: string; huella: string; modelos: EntradaModelo[]; fuentes: Fuente[] }
 export type ModelosPorAgente = Record<Agente, string[]>
@@ -92,7 +96,7 @@ export function tablaDelPlugin(agente: Agente, modelo: string): { capacidades: C
   return undefined
 }
 
-export function construir(modelos: ModelosPorAgente, datos: { ollama?: Record<string, { capacidades: Capacidades; contexto?: number }>; modelsDev?: Record<string, unknown> }, ahora: number, fuentes: Fuente[]): Catalogo {
+export function construir(modelos: ModelosPorAgente, datos: { ollama?: Record<string, { capacidades: Capacidades; contexto?: number }>; modelsDev?: Record<string, unknown>; opencode?: { zen: ModeloZen[]; go: ModeloGo[] } }, ahora: number, fuentes: Fuente[]): Catalogo {
   const modelosDev = datos.modelsDev ?? {}
   const entradas: EntradaModelo[] = []
   const vistos = new Set<string>()
@@ -115,7 +119,8 @@ export function construir(modelos: ModelosPorAgente, datos: { ollama?: Record<st
     }
     if (!dato) { dato = tablaDelPlugin(agente, modelo); if (dato) origen = 'plugin' }
     const precio = precioDe(agente, modelo, modelosDev)
-    entradas.push({ agente, modelo, capacidades: dato?.capacidades ?? {}, ...(dato?.contexto === undefined ? {} : { contexto: dato.contexto }), ...(origen ? { origen } : {}), ...(precio ? { precio } : {}), verificado })
+    const clasificacion = agente === 'opencode' && datos.opencode ? clasificarOpencode(modelo, datos.opencode.zen, datos.opencode.go) : undefined
+    entradas.push({ agente, modelo, capacidades: dato?.capacidades ?? {}, ...(dato?.contexto === undefined ? {} : { contexto: dato.contexto }), ...(origen ? { origen } : {}), ...(precio ? { precio } : {}), ...(clasificacion ? { clase: clasificacion.clase, entrena: clasificacion.entrena, ...(clasificacion.limiteMensualGo === undefined ? {} : { limiteMensualGo: clasificacion.limiteMensualGo }) } : {}), verificado })
   }
   return { version: 2, generado: new Date(ahora).toISOString(), huella: huellaDeModelos(modelos), modelos: entradas, fuentes }
 }
@@ -157,7 +162,7 @@ export function consultar(c: Catalogo | undefined, filtro: { agente?: Agente; ne
   return (c?.modelos ?? []).filter(e => (!filtro.agente || e.agente === filtro.agente) && (filtro.necesita ?? []).every(cap => e.capacidades[cap] === true))
 }
 
-export type FilaModelo = { agente: Agente; modelo: string; imagen: 'si' | 'no' | 'desconocido'; herramientas: 'si' | 'no' | 'desconocido'; razonamiento: 'si' | 'no' | 'desconocido'; contexto?: number; origen?: Origen; verificado?: string; nota_media?: number; veces?: number }
+export type FilaModelo = { agente: Agente; modelo: string; imagen: 'si' | 'no' | 'desconocido'; herramientas: 'si' | 'no' | 'desconocido'; razonamiento: 'si' | 'no' | 'desconocido'; contexto?: number; origen?: Origen; verificado?: string; nota_media?: number; veces?: number; clase?: ClaseModelo; entrena?: boolean }
 
 // Las notas viven por categoría; la tabla del panel las quiere por modelo, así que se suman aquí y no en la vista.
 export function filasModelos(c: Catalogo | undefined, tabla: Record<string, Record<string, { n: number; suma: number }>>): FilaModelo[] {
@@ -182,16 +187,19 @@ export function filasModelos(c: Catalogo | undefined, tabla: Record<string, Reco
       origen: e.origen,
       verificado: e.verificado,
       ...(n ? { nota_media: Math.round(suma / n * 10) / 10, veces: n } : {}),
+      ...(e.clase ? { clase: e.clase } : {}),
+      ...(e.entrena === undefined ? {} : { entrena: e.entrena }),
     }
   })
 }
 
 const marca = (valor: boolean | undefined, nombre: Capacidad) => `${valor === true ? '✓' : valor === false ? '✗' : '?'}${nombre}`
 const abreviar = (n: number) => n >= 1_000_000 ? `${Number((n / 1_000_000).toFixed(1))}M`.replace('.0M', 'M') : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
+const etiquetaClase = (e: EntradaModelo) => e.clase === 'gratis' ? ' [gratis]' : e.clase === 'contributor' ? ` [contributor${e.entrena ? ': entrena con tus datos' : ''}]` : e.clase === 'go' ? ' [go]' : e.clase === 'paga' ? ' [paga]' : ''
 export function textoCatalogo(c: Catalogo | undefined, filtro: { agente?: Agente } = {}): string {
   if (!c) return 'Aún no hay catálogo'
   const lineas = [`Catálogo generado: ${c.generado}`]
-  for (const e of c.modelos) if (!filtro.agente || e.agente === filtro.agente) lineas.push(`${e.agente}: ${e.modelo} ${CAPACIDADES.map(cap => marca(e.capacidades[cap], cap)).join(' ')}${e.contexto === undefined ? '' : ` ${abreviar(e.contexto)}`}${e.origen ? ` (${e.origen})` : ''}`)
+  for (const e of c.modelos) if (!filtro.agente || e.agente === filtro.agente) lineas.push(`${e.agente}: ${e.modelo}${etiquetaClase(e)} ${CAPACIDADES.map(cap => marca(e.capacidades[cap], cap)).join(' ')}${e.contexto === undefined ? '' : ` ${abreviar(e.contexto)}`}${e.origen ? ` (${e.origen})` : ''}`)
   for (const f of c.fuentes) if (!f.ok) lineas.push(`Fuente ${f.nombre} falló${f.nota ? `: ${f.nota}` : ''}`)
   return lineas.join('\n')
 }

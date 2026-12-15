@@ -17,6 +17,7 @@ import type { Candidato, Puntajes, Salida } from './nucleo'
 import { filasModelos, detectarNecesidades, entradaDe, filtrarPorCapacidad, textoCatalogo } from './catalogo.ts'
 import type { Capacidad, Catalogo } from './catalogo'
 import { AMARILLO_MS_POR_DEFECTO, FALLOS_SEGUIDOS_ESCALA, agenteVivo, descripcionCorta, elegirInterprete, INACTIVIDAD_MIN_POR_DEFECTO, MAX_PARALELO, REINTENTOS_ARRANQUE, Registro, Semaforo, contarCambios, duracionCorta, esErrorDeArranque, aplicarAgentesPermitidos, esMasiva, filasResumenPanelSesion, filasVivas, inactivo, lineaAviso, pistaPanel, resumenEstado, tareaLimpia, textoAvisoGrupo, textoBarra, textoEstado, tituloCorto, validarEncargo, type RegistroGuardado, type TrabajoVivo } from './asincrono.ts'
+import { SNAPSHOT_GO, SNAPSHOT_GRATIS } from './opencode-modelos.ts'
 export { costoApi, costoComoClaude, esErrorDeCuenta, esErrorDeRed, leerClaude, leerCodex, leerHermes, leerOllama, leerOpencode, ordenar, vistaDe } from './nucleo'
 export type { Candidato } from './nucleo'
 
@@ -53,6 +54,7 @@ type Opciones = {
   presupuestoClaudeTokens?: number
   ntfyTema?: string
   opencodeModels?: string
+  opencodeIncluirGo?: boolean | string
   claudeModels?: string
   timeoutMin?: number
   inactividadMin?: number
@@ -84,7 +86,7 @@ C. PREGUNTAS: pregúntale al usuario hasta que te quede claro qué quiere: objet
 const protocolo = (m: Modelos, url?: string) => `Actúa como JEFE del centro de agentes. Tú no haces el trabajo: planificas, repartes, verificas y entregas. Gasta lo mínimo de Claude: el trabajo lo hacen los agentes gratis.
 
 Agentes (el centro elige solo el mejor modelo de cada uno según su historial; un agente sin probar se explora):
-- opencode: agente de código que edita archivos en su directorio. Usa los modelos gratis de la nube de Ollama: ${ver(m.opencode)}.
+- opencode: agente de código que edita archivos en su directorio. Usa los modelos gratis de OpenCode (gratis y contributor): ${ver(m.opencode)}.
 - ollama: modelos de texto, en la nube de Ollama (gratis) y uno local de respaldo: ${ver(m.ollama)}.
 - hermes: Hermes Agent (Nous Research), agente generalista con sus propias herramientas (terminal, archivos, web); usa los modelos gratis de la nube de Ollama: ${ver(m.hermes)}.
 - aider: Aider, agente de código por parejas que edita archivos en su directorio; usa los modelos gratis de la nube de Ollama: ${ver(m.aider)}.
@@ -216,8 +218,8 @@ const HOST_DE: Record<Trabajador, string> = {
   aider: 'https://ollama.com',
   // Con la cuenta de ChatGPT sale a chatgpt.com; sus modelos de Ollama van por tu Ollama local.
   codex: 'https://chatgpt.com',
-  // OpenCode usa la nube de Ollama a través de tu Ollama local.
-  opencode: 'https://ollama.com',
+  // OpenCode Zen (modelos propios de OpenCode).
+  opencode: 'https://opencode.ai',
   claude: 'https://api.anthropic.com',
 }
 const SALUD_MS = 3 * 60_000
@@ -2088,11 +2090,15 @@ async function lanzarEncargo($: EngineInterface, modelos: Modelos, input: Encarg
 
 export const register: Register = (on, options) => {
   const opt = (options ?? {}) as Opciones
+  // El manifiesto pasa su default en opencodeModels aunque el usuario no lo toque; solo cuenta como lista fija si difiere.
+  const opencodeFijo = (opt.opencodeModels ?? '').trim()
+  const opencodeManual = opencodeFijo !== '' && opencodeFijo !== SNAPSHOT_GRATIS.join(',')
+  const incluirGo = opt.opencodeIncluirGo === true || opt.opencodeIncluirGo === 'true'
   const modelos: Modelos = aplicarAgentesPermitidos({
     // Los :cloud que entran en el plan Free de Ollama (probados con sesión iniciada); llama3.2:3b es local y queda de respaldo.
     ollama: lista(opt.ollamaModels, ['gpt-oss:120b-cloud', 'beam:cloud', 'gemma4:31b-cloud', 'nemotron-3-super:cloud', 'gpt-oss:20b-cloud', 'llama3.2:3b']),
-    // Los modelos gratuitos propios de OpenCode (probados con herramientas MCP): sin Ollama y sin clave.
-    opencode: lista(opt.opencodeModels, ['opencode/deepseek-v4.1-flash-free', 'opencode/glm-5.3-flash-free', 'opencode/minimax-m3.1-flash-free', 'opencode/nemotron-3-ultra-free', 'opencode/big-pickle']),
+    // Por defecto: modelos gratis de OpenCode Zen + contributor. Los Go (cuota) solo si se activan y no hay lista fija.
+    opencode: opencodeManual ? lista(opt.opencodeModels, SNAPSHOT_GRATIS) : (incluirGo ? [...SNAPSHOT_GRATIS, ...SNAPSHOT_GO] : SNAPSHOT_GRATIS),
     // proveedor/modelo de Hermes; ollama-local está en ~/.hermes/config.yaml y apunta a tu Ollama (gratis, sin clave).
     hermes: lista(opt.hermesModels, ['ollama-local/gpt-oss:120b-cloud', 'ollama-local/beam:cloud', 'ollama-local/gemma4:31b-cloud', 'ollama-local/gpt-oss:20b-cloud']),
     // Aider llama a Ollama con el prefijo ollama_chat/ (el de chat, que respeta el formato de edición).

@@ -1,6 +1,6 @@
 {
   "name": "centro-agentes",
-  "version": "0.24.3",
+  "version": "0.25.0",
   "description": "Centro de agentes MST: Claude como jefe reparte subtareas entre OpenCode, Ollama, Hermes, Aider y Claude headless, las verifica y lo muestra en vivo.",
   "types": "./types/index.d.ts",
   "userConfig": {
@@ -13,8 +13,14 @@
     "opencodeModels": {
       "type": "string",
       "title": "Modelos de OpenCode",
-      "description": "proveedor/modelo separados por coma, en orden de preferencia. Por defecto, los modelos gratuitos propios de OpenCode (opencode/...-free), sin Ollama. Si quieres Ollama, añade ollama/<modelo> (necesita el proveedor ollama en ~/.config/opencode/opencode.jsonc)",
-      "default": "opencode/deepseek-v4.1-flash-free,opencode/glm-5.3-flash-free,opencode/minimax-m3.1-flash-free,opencode/nemotron-3-ultra-free,opencode/big-pickle"
+      "description": "proveedor/modelo separados por coma, en orden de preferencia. Por defecto, los modelos gratis de OpenCode Zen (gratis) y los contributor (gratis, pero OpenCode puede entrenar con tus prompts). Los modelos opencode-go/ del plan Go (de pago por suscripción, con cuota) solo se añaden si activas 'Usar modelos del plan OpenCode Go'. Los modelos de pago por token no se usan nunca. Si quieres Ollama, añade ollama/<modelo>.",
+      "default": "opencode/big-pickle,opencode/mimo-v2.6-flash-free,opencode/deepseek-v4.1-flash-free,opencode/iceman-free,opencode/nemotron-3.5-super-vl-free,opencode/nemotron-3.5-lightning-free,opencode/hy4-flash-free,opencode/subq-savant-1.4-free,opencode/muse-ember-1.1-free,opencode/flint-v1.1-free,opencode-go/iceman-contributor-free,opencode-go/beam-contributor,opencode-go/subq-savant-1.4-free,opencode-go/muse-ember-1.1-free"
+    },
+    "opencodeIncluirGo": {
+      "type": "boolean",
+      "title": "Usar modelos del plan OpenCode Go",
+      "description": "Añade al final los modelos del plan Go (opencode-go/ de pago por suscripción). Gasta de tu cuota Go: topes por 5 horas, semanal y mensual, con límite en dólares por modelo. No es ilimitado. Se ignora si fijaste 'Modelos de OpenCode' a mano.",
+      "default": false
     },
     "hermesModels": {
       "type": "string",
