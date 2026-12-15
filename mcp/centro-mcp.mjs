@@ -15,6 +15,7 @@ import { CATEGORIAS, ESPERA_RESPUESTA_MS, PROTOCOLO_AGENTE, abiertas, permitidaS
 import { detectarNecesidades, entradaDe, filasModelos, filtrarPorCapacidad } from '../hooks/catalogo.ts'
 import { transaccion, leer as leerTareas, resumenDe } from './tareas.mjs'
 import { actualizar as actualizarCatalogo, leerCatalogo } from './catalogo.mjs'
+import { SNAPSHOT_GO, SNAPSHOT_GRATIS } from '../hooks/opencode-modelos.ts'
 import { FALLOS_SEGUIDOS_ESCALA, INACTIVIDAD_MIN_POR_DEFECTO, MAX_PARALELO, REINTENTOS_ARRANQUE, Registro, Semaforo, contarCambios, esErrorDeArranque, esMasiva, inactivo, resumenEstado, textoAvisoGrupo } from '../hooks/asincrono.ts'
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8').replace(/^﻿/, '')).version
@@ -32,9 +33,12 @@ const CONFIG = (() => {
 // ellos solo ven preguntar y pedir_permiso, así un agente no puede volver a repartir trabajo.
 const ES_TRABAJADOR = process.env.CENTRO_TRABAJADOR === '1'
 
+const OPENCODE_DEFECTO = (CONFIG.opencodeIncluirGo === true || CONFIG.opencodeIncluirGo === 'true') && !CONFIG.modelos?.opencode
+  ? [...SNAPSHOT_GRATIS, ...SNAPSHOT_GO]
+  : SNAPSHOT_GRATIS
 const MODELOS = {
-  // Los modelos gratuitos propios de OpenCode: sin Ollama y sin clave.
-  opencode: ['opencode/deepseek-v4.1-flash-free', 'opencode/glm-5.3-flash-free', 'opencode/minimax-m3.1-flash-free', 'opencode/nemotron-3-ultra-free', 'opencode/big-pickle'],
+  // Por defecto: modelos gratis de OpenCode Zen + contributor. Los Go (cuota) solo con opencodeIncluirGo en config.
+  opencode: OPENCODE_DEFECTO,
   ollama: ['gpt-oss:120b-cloud', 'beam:cloud', 'gemma4:31b-cloud', 'nemotron-3-super:cloud', 'gpt-oss:20b-cloud', 'llama3.2:3b'],
   hermes: ['ollama-local/gpt-oss:120b-cloud', 'ollama-local/beam:cloud', 'ollama-local/gemma4:31b-cloud', 'ollama-local/gpt-oss:20b-cloud'],
   aider: ['ollama_chat/gpt-oss:120b-cloud', 'ollama_chat/beam:cloud', 'ollama_chat/gemma4:31b-cloud'],
