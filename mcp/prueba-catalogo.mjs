@@ -15,9 +15,11 @@ const respuestas = {
   'gpt-oss:120b-cloud': `  Model\n    context length 131072\n  Capabilities\n    completion\n    tools\n    thinking\n      levels: [low medium high]\n      default: medium\n`,
 }
 const dev = JSON.stringify({ opencode: { models: { 'big-pickle': { modalities: { input: ['text'], output: ['text'] }, limit: { context: 200000 }, tool_call: true, reasoning: true } } } })
+const zen = JSON.stringify({ data: [{ id: 'big-pickle', type: 'chat', cost: { text: { input: { price: 0 }, output: { price: 0 } } }, capabilities: { tools: { supported: true } } }] })
+const go = JSON.stringify({ data: [{ id: 'beam-contributor', type: 'chat', cost: { text: { input: { price: 0 }, output: { price: 0 } } }, capabilities: { tools: { supported: true } }, go: { monthly_usage: null, training: true } }] })
 const fabrica = ({ fallaOllama = false, fallaRed = false } = {}) => {
   const llamadas = { ejecutar: 0, descargar: 0 }
-  return { llamadas, ejecutar: async (_c, args) => { llamadas.ejecutar++; return fallaOllama ? { codigo: null, stdout: '', stderr: 'no existe' } : { codigo: 0, stdout: respuestas[args[1]] ?? '', stderr: '' } }, descargar: async () => { llamadas.descargar++; if (fallaRed) throw new Error('sin internet'); return dev } }
+  return { llamadas, ejecutar: async (_c, args) => { llamadas.ejecutar++; return fallaOllama ? { codigo: null, stdout: '', stderr: 'no existe' } : { codigo: 0, stdout: respuestas[args[1]] ?? '', stderr: '' } }, descargar: async (url) => { llamadas.descargar++; if (fallaRed) throw new Error('sin internet'); if (String(url).includes('/zen/go/')) return go; if (String(url).includes('/zen/v1/')) return zen; return dev } }
 }
 const completar = (m = modelos) => ({ ...Object.fromEntries(agentes.map(a => [a, []])), ...m })
 
@@ -32,7 +34,7 @@ await prueba('primera ejecución descubre y guarda capacidades', async () => {
   assert.equal(entrada('opencode', 'opencode/big-pickle').contexto, 200000)
   assert.deepEqual(entrada('opencode', 'opencode/desconocido').capacidades, {})
   assert.equal(entrada('claude', 'sonnet').origen, 'plugin'); assert.equal(entrada('codex', 'chatgpt').origen, 'plugin')
-  assert.deepEqual(leerCatalogo(casa), r.catalogo); assert.equal(f.llamadas.ejecutar, 2); assert.equal(f.llamadas.descargar, 1)
+  assert.deepEqual(leerCatalogo(casa), r.catalogo); assert.equal(f.llamadas.ejecutar, 2); assert.equal(f.llamadas.descargar, 3)
   fs.rmSync(casa, { recursive: true, force: true })
 })
 await prueba('catálogo vigente evita llamadas', async () => {
