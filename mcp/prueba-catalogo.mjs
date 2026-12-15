@@ -114,4 +114,20 @@ await prueba('CLI leer y actualizar imprimen una línea JSON', async () => {
   assert.equal(directa.status, 0); assert.equal(JSON.parse(directa.stdout).modelos, 3)
   fs.rmSync(casa, { recursive: true, force: true })
 })
+await prueba('modelos-opencode.json se genera tras descargar zen/go y no se toca si la descarga falla', async () => {
+  const casa = temporal(), ahora = Date.UTC(2026, 0, 1)
+  const modelo = (id, precio, extra = {}) => ({ id, type: 'chat', cost: { text: { input: { price: precio }, output: { price: precio } } }, capabilities: { tools: { supported: true } }, ...extra })
+  const descargar = async url => String(url).includes('/zen/go/')
+    ? JSON.stringify({ data: [modelo('beam-contributor', 0, { go: { monthly_usage: null, training: true } }), modelo('deepseek-v4.1-flash', 0.15, { go: { monthly_usage: { go: 100, 'go-plus': 200, 'go-teams': 105 }, training: false } })] })
+    : String(url).includes('/zen/v1/')
+      ? JSON.stringify({ data: [modelo('big-pickle', 0), modelo('claude-fable-5', 10)] })
+      : dev
+  await actualizar({ casa, modelos: completar(), ahora, ...fabrica(), descargar })
+  const archivo = path.join(casa, '.centro-agentes', 'modelos-opencode.json')
+  const esperado = { version: 1, generado: new Date(ahora).toISOString(), gratis: ['opencode/big-pickle', 'opencode-go/beam-contributor'], go: ['opencode-go/deepseek-v4.1-flash'] }
+  assert.deepEqual(JSON.parse(fs.readFileSync(archivo, 'utf8')), esperado)
+  await actualizar({ casa, modelos: completar(), ahora: ahora + 3600000, forzar: true, ...fabrica({ fallaRed: true }) })
+  assert.deepEqual(JSON.parse(fs.readFileSync(archivo, 'utf8')), esperado)
+  fs.rmSync(casa, { recursive: true, force: true })
+})
 console.log(`\n${hechas} pruebas de catálogo pasan.`)

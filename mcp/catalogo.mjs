@@ -4,14 +4,20 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { construir, huellaDeModelos, caducado, modeloOllamaDe, leerOllamaShow } from '../hooks/catalogo.ts'
+import { modelosPorDefecto } from '../hooks/opencode-modelos.ts'
 
 export const ARCHIVO = 'catalogo.json'
+export const ARCHIVO_OPENCODE = 'modelos-opencode.json'
 export const MODELS_DEV = 'https://models.dev/api.json'
 export const OPENCODE_ZEN = 'https://opencode.ai/zen/v1/models'
 export const OPENCODE_GO = 'https://opencode.ai/zen/go/v1/models'
 
 export function rutaCatalogo(casa = os.homedir()) {
   return path.join(casa, '.centro-agentes', ARCHIVO)
+}
+
+export function rutaModelosOpencode(casa = os.homedir()) {
+  return path.join(casa, '.centro-agentes', ARCHIVO_OPENCODE)
 }
 
 export function leerCatalogo(casa = os.homedir()) {
@@ -53,11 +59,11 @@ async function concurrencia(items, limite, fn) {
   }))
 }
 
-async function guardar(casa, catalogo) {
-  const destino = rutaCatalogo(casa), temporal = `${destino}.tmp.${process.pid}.${Math.random().toString(16).slice(2)}`
+async function escribirAtomico(destino, datos) {
+  const temporal = `${destino}.tmp.${process.pid}.${Math.random().toString(16).slice(2)}`
   try {
     fs.mkdirSync(path.dirname(destino), { recursive: true })
-    fs.writeFileSync(temporal, `${JSON.stringify(catalogo, null, 2)}\n`)
+    fs.writeFileSync(temporal, `${JSON.stringify(datos, null, 2)}\n`)
     // El temporal único evita que sesiones concurrentes publiquen contenido parcial o se pisen.
     for (let intento = 0; ; intento++) {
       try { fs.renameSync(temporal, destino); return undefined } catch (error) {
@@ -66,10 +72,15 @@ async function guardar(casa, catalogo) {
       }
     }
   } catch (error) {
-    return `No se pudo guardar el catálogo: ${error.message}`
+    return error.message
   } finally {
     try { fs.unlinkSync(temporal) } catch (error) { if (error.code !== 'ENOENT') {} }
   }
+}
+
+async function guardar(casa, catalogo) {
+  const mensaje = await escribirAtomico(rutaCatalogo(casa), catalogo)
+  return mensaje ? `No se pudo guardar el catálogo: ${mensaje}` : undefined
 }
 
 export async function actualizar({ casa = os.homedir(), modelos, enLinea = true, forzar = false, ahora = Date.now(), ejecutar = ejecutarReal, descargar = descargarReal } = {}) {
@@ -134,7 +145,15 @@ export async function actualizar({ casa = os.homedir(), modelos, enLinea = true,
         else fuentes.push({ nombre: 'opencode-zen', ok: false, fecha: fechaDe(ahora), nota: falloZen })
         if (go) fuentes.push({ nombre: 'opencode-go', ok: true, fecha: fechaDe(ahora) })
         else fuentes.push({ nombre: 'opencode-go', ok: false, fecha: fechaDe(ahora), nota: falloGo })
-        if (zen && go) opencode = { zen, go }
+        if (zen && go) {
+          opencode = { zen, go }
+          // Lista de OpenCode autogenerada: gratis sin Go y Go aparte (sin las gratis); si la descarga falló, ni se toca.
+          try {
+            const gratis = modelosPorDefecto({ zen, go, incluirGo: false })
+            const listaGo = modelosPorDefecto({ zen, go, incluirGo: true }).filter(id => !gratis.includes(id))
+            await escribirAtomico(rutaModelosOpencode(casa), { version: 1, generado: new Date(ahora).toISOString(), gratis, go: listaGo })
+          } catch {}
+        }
       }
     }
     const catalogo = construir(completos, { ollama, modelsDev, opencode }, ahora, fuentes)
