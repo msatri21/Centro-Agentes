@@ -76,6 +76,20 @@ export function modelosPorDefecto({ zen, go, incluirGo }: { zen: ModeloZen[]; go
   return [...gratis, ...contrib, ...(incluirGo ? goPago.map(x => x.id) : [])]
 }
 
+// Lista generada por mcp/catalogo.mjs (~/.centro-agentes/modelos-opencode.json):
+// si no valida o tiene más de 7 días, el centro cae a los snapshots de abajo.
+export function leerListaGenerada(texto: string | undefined, ahoraMs: number): { gratis: string[]; go: string[] } | undefined {
+  if (!texto) return undefined
+  let valor: any
+  try { valor = JSON.parse(texto) } catch { return undefined }
+  if (valor?.version !== 1 || !Array.isArray(valor.gratis) || !Array.isArray(valor.go) || !valor.gratis.length) return undefined
+  const esDeOpenCode = (id: unknown): id is string => typeof id === 'string' && (id.startsWith('opencode/') || id.startsWith('opencode-go/'))
+  if (!valor.gratis.every(esDeOpenCode) || !valor.go.every(esDeOpenCode)) return undefined
+  const generado = Date.parse(valor.generado)
+  if (!Number.isFinite(generado) || ahoraMs - generado > 7 * 24 * 60 * 60 * 1000) return undefined
+  return { gratis: [...valor.gratis], go: [...valor.go] }
+}
+
 // Generados desde https://opencode.ai/zen/v1/models y /zen/go/v1/models (2026-12-14).
 export const SNAPSHOT_GRATIS: string[] = [
   'opencode/big-pickle',

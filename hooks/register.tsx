@@ -17,7 +17,7 @@ import type { Candidato, Puntajes, Salida } from './nucleo'
 import { filasModelos, detectarNecesidades, entradaDe, filtrarPorCapacidad, textoCatalogo } from './catalogo.ts'
 import type { Capacidad, Catalogo } from './catalogo'
 import { AMARILLO_MS_POR_DEFECTO, FALLOS_SEGUIDOS_ESCALA, agenteVivo, descripcionCorta, elegirInterprete, INACTIVIDAD_MIN_POR_DEFECTO, MAX_PARALELO, REINTENTOS_ARRANQUE, Registro, Semaforo, contarCambios, duracionCorta, esErrorDeArranque, aplicarAgentesPermitidos, esMasiva, filasResumenPanelSesion, filasVivas, inactivo, lineaAviso, pistaPanel, resumenEstado, tareaLimpia, textoAvisoGrupo, textoBarra, textoEstado, tituloCorto, validarEncargo, type RegistroGuardado, type TrabajoVivo } from './asincrono.ts'
-import { SNAPSHOT_GO, SNAPSHOT_GRATIS } from './opencode-modelos.ts'
+import { leerListaGenerada, SNAPSHOT_GO, SNAPSHOT_GRATIS } from './opencode-modelos.ts'
 export { costoApi, costoComoClaude, esErrorDeCuenta, esErrorDeRed, leerClaude, leerCodex, leerHermes, leerOllama, leerOpencode, ordenar, vistaDe } from './nucleo'
 export type { Candidato } from './nucleo'
 
@@ -992,6 +992,17 @@ export async function refrescarCatalogo($: EngineInterface, modelos: Modelos, en
   catalogoLeidoEn = 0
   catalogoLeyendo = undefined
   await leerCatalogoPlugin($).catch(() => undefined)
+}
+
+// Lista de OpenCode generada por mcp/catalogo.mjs en ~/.centro-agentes/modelos-opencode.json (carpetaWeb):
+// aquí solo se lee; la regeneración caduca a las 24 h en catalogo.mjs (CADUCA_MS/caducado). Sin archivo válido quedan los snapshots.
+async function actualizarModelosOpencode($: EngineInterface, modelos: Modelos, incluirGo: boolean, manual: boolean): Promise<void> {
+  if (manual) return
+  try {
+    const texto = await $.fs.read(`${await carpetaWeb($)}/modelos-opencode.json`).catch(() => undefined)
+    const g = leerListaGenerada(texto, Date.now())
+    if (g) modelos.opencode.splice(0, modelos.opencode.length, ...(incluirGo ? [...g.gratis, ...g.go] : g.gratis))
+  } catch {}
 }
 
 // --- El cerebro global: lo aprendido en todos los chats (~/.centro-agentes/cerebro.json) ---
@@ -2098,7 +2109,7 @@ export const register: Register = (on, options) => {
     // Los :cloud que entran en el plan Free de Ollama (probados con sesión iniciada); llama3.2:3b es local y queda de respaldo.
     ollama: lista(opt.ollamaModels, ['gpt-oss:120b-cloud', 'beam:cloud', 'gemma4:31b-cloud', 'nemotron-3-super:cloud', 'gpt-oss:20b-cloud', 'llama3.2:3b']),
     // Por defecto: modelos gratis de OpenCode Zen + contributor. Los Go (cuota) solo si se activan y no hay lista fija.
-    opencode: opencodeManual ? lista(opt.opencodeModels, SNAPSHOT_GRATIS) : (incluirGo ? [...SNAPSHOT_GRATIS, ...SNAPSHOT_GO] : SNAPSHOT_GRATIS),
+    opencode: opencodeManual ? lista(opt.opencodeModels, SNAPSHOT_GRATIS) : (incluirGo ? [...SNAPSHOT_GRATIS, ...SNAPSHOT_GO] : [...SNAPSHOT_GRATIS]),
     // proveedor/modelo de Hermes; ollama-local está en ~/.hermes/config.yaml y apunta a tu Ollama (gratis, sin clave).
     hermes: lista(opt.hermesModels, ['ollama-local/gpt-oss:120b-cloud', 'ollama-local/beam:cloud', 'ollama-local/gemma4:31b-cloud', 'ollama-local/gpt-oss:20b-cloud']),
     // Aider llama a Ollama con el prefijo ollama_chat/ (el de chat, que respeta el formato de edición).
@@ -2124,7 +2135,10 @@ export const register: Register = (on, options) => {
     carpetaProyecto = e.cwd.split(/[\\/]/).filter(Boolean).pop() ?? ''
     rutaProyecto = e.cwd
     await restaurarEstado($).catch(() => undefined)
-    void refrescarCatalogo($, modelos, opt.catalogoEnLinea !== false).catch(() => undefined)
+    await actualizarModelosOpencode($, modelos, incluirGo, opencodeManual).catch(() => undefined)
+    void refrescarCatalogo($, modelos, opt.catalogoEnLinea !== false)
+      .then(() => actualizarModelosOpencode($, modelos, incluirGo, opencodeManual))
+      .catch(() => undefined)
     $.clock.every(2000, () => guardarEstado($))
     $.clock.every(60_000, () => void vigilar($).catch(() => undefined))
     if (barraEstado) barraEstado.cancel()
@@ -2312,6 +2326,7 @@ export const register: Register = (on, options) => {
   // El nombre del chat: su título si Claude Code lo trae al empezar o reanudar.
   on('classic.SessionStart', async ($, e, next) => {
     if (e.session_title) nombreChat = e.session_title
+    await actualizarModelosOpencode($, modelos, incluirGo, opencodeManual).catch(() => undefined)
     return next(e)
     // Si algo falla aquí, el chat arranca igual.
   }).catch(async (_$, e, next) => next(e))
