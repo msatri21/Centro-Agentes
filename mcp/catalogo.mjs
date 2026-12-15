@@ -7,6 +7,8 @@ import { construir, huellaDeModelos, caducado, modeloOllamaDe, leerOllamaShow } 
 
 export const ARCHIVO = 'catalogo.json'
 export const MODELS_DEV = 'https://models.dev/api.json'
+export const OPENCODE_ZEN = 'https://opencode.ai/zen/v1/models'
+export const OPENCODE_GO = 'https://opencode.ai/zen/go/v1/models'
 
 export function rutaCatalogo(casa = os.homedir()) {
   return path.join(casa, '.centro-agentes', ARCHIVO)
@@ -99,6 +101,7 @@ export async function actualizar({ casa = os.homedir(), modelos, enLinea = true,
     }
 
     let modelsDev
+    let opencode
     if (completos.opencode.length) {
       let falloRed
       if (enLinea) {
@@ -121,8 +124,20 @@ export async function actualizar({ casa = os.homedir(), modelos, enLinea = true,
           fuentes.push({ nombre: 'models.dev', ok: !enLinea, fecha: fechaDe(ahora), nota: `usada la caché local de OpenCode (puede estar desactualizada)${falloRed ? `; falló la consulta en línea: ${falloRed}` : ''}` })
         } else fuentes.push({ nombre: 'models.dev', ok: false, fecha: fechaDe(ahora), nota: falloRed ? `no se obtuvo models.dev ni caché local: ${falloRed}` : 'no se obtuvo models.dev ni caché local' })
       }
+      if (enLinea) {
+        let zen, go, falloZen, falloGo
+        try { const json = JSON.parse(await descargar(OPENCODE_ZEN, { timeoutMs: 60000, maxBytes: 2_000_000 })); if (!Array.isArray(json?.data)) throw new Error('no existe data'); zen = json.data }
+        catch (error) { falloZen = error?.message ?? String(error) }
+        try { const json = JSON.parse(await descargar(OPENCODE_GO, { timeoutMs: 60000, maxBytes: 2_000_000 })); if (!Array.isArray(json?.data)) throw new Error('no existe data'); go = json.data }
+        catch (error) { falloGo = error?.message ?? String(error) }
+        if (zen) fuentes.push({ nombre: 'opencode-zen', ok: true, fecha: fechaDe(ahora) })
+        else fuentes.push({ nombre: 'opencode-zen', ok: false, fecha: fechaDe(ahora), nota: falloZen })
+        if (go) fuentes.push({ nombre: 'opencode-go', ok: true, fecha: fechaDe(ahora) })
+        else fuentes.push({ nombre: 'opencode-go', ok: false, fecha: fechaDe(ahora), nota: falloGo })
+        if (zen && go) opencode = { zen, go }
+      }
     }
-    const catalogo = construir(completos, { ollama, modelsDev }, ahora, fuentes)
+    const catalogo = construir(completos, { ollama, modelsDev, opencode }, ahora, fuentes)
     const problemaEscritura = await guardar(casa, catalogo)
     return { catalogo, actualizado: true, motivo: problemaEscritura ? `${motivo}; ${problemaEscritura}` : motivo }
   } catch (error) {
