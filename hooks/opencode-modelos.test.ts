@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { clasificarOpencode, modelosPorDefecto, SNAPSHOT_GRATIS, SNAPSHOT_GO } from './opencode-modelos'
+import { clasificarOpencode, leerListaGenerada, modelosPorDefecto, SNAPSHOT_GRATIS, SNAPSHOT_GO } from './opencode-modelos'
 import type { ModeloZen, ModeloGo } from './opencode-modelos'
 
 // Recorte real (descargado de opencode.ai/zen/v1/models y /zen/go/v1/models).
@@ -72,6 +72,37 @@ test('modelosPorDefecto nunca incluye paga ni no-chat ni sin tools', () => {
   expect(todos.includes('opencode/gpt-image-2.5-sunburst')).toBe(false)
   expect(todos.includes('opencode/no-tools-free')).toBe(false)
   expect(todos.includes('opencode-go/jev-1.14')).toBe(false)
+})
+
+const AHORA_GENERADA = Date.UTC(2026, 0, 8)
+const jsonGenerada = (extra: Record<string, unknown> = {}) => JSON.stringify({
+  version: 1,
+  generado: new Date(AHORA_GENERADA).toISOString(),
+  gratis: ['opencode/big-pickle', 'opencode-go/beam-contributor'],
+  go: ['opencode-go/deepseek-v4.1-flash'],
+  ...extra,
+})
+
+test('leerListaGenerada: válida devuelve gratis y go', () => {
+  expect(leerListaGenerada(jsonGenerada(), AHORA_GENERADA)).toEqual({
+    gratis: ['opencode/big-pickle', 'opencode-go/beam-contributor'],
+    go: ['opencode-go/deepseek-v4.1-flash'],
+  })
+})
+
+test('leerListaGenerada: JSON roto, vacío o ausente devuelve undefined', () => {
+  expect(leerListaGenerada('basura', AHORA_GENERADA)).toBeUndefined()
+  expect(leerListaGenerada('', AHORA_GENERADA)).toBeUndefined()
+  expect(leerListaGenerada(undefined, AHORA_GENERADA)).toBeUndefined()
+  expect(leerListaGenerada(jsonGenerada({ gratis: [] }), AHORA_GENERADA)).toBeUndefined()
+})
+
+test('leerListaGenerada: otra versión, lista vieja o ids de otra familia devuelven undefined', () => {
+  expect(leerListaGenerada(jsonGenerada({ version: 2 }), AHORA_GENERADA)).toBeUndefined()
+  expect(leerListaGenerada(jsonGenerada({ generado: new Date(AHORA_GENERADA - 8 * 24 * 60 * 60 * 1000).toISOString() }), AHORA_GENERADA)).toBeUndefined()
+  expect(leerListaGenerada(jsonGenerada({ gratis: ['ollama/gpt-oss:120b-cloud'] }), AHORA_GENERADA)).toBeUndefined()
+  expect(leerListaGenerada(jsonGenerada({ go: ['claude/sonnet'] }), AHORA_GENERADA)).toBeUndefined()
+  expect(leerListaGenerada(jsonGenerada({ gratis: [123] }), AHORA_GENERADA)).toBeUndefined()
 })
 
 test('snapshots reales: sin duplicados y prefijos válidos para gratis/contributor', () => {

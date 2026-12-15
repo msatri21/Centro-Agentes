@@ -15,7 +15,7 @@ import { CATEGORIAS, ESPERA_RESPUESTA_MS, PROTOCOLO_AGENTE, abiertas, permitidaS
 import { detectarNecesidades, entradaDe, filasModelos, filtrarPorCapacidad } from '../hooks/catalogo.ts'
 import { transaccion, leer as leerTareas, resumenDe } from './tareas.mjs'
 import { actualizar as actualizarCatalogo, leerCatalogo } from './catalogo.mjs'
-import { SNAPSHOT_GO, SNAPSHOT_GRATIS } from '../hooks/opencode-modelos.ts'
+import { leerListaGenerada, SNAPSHOT_GO, SNAPSHOT_GRATIS } from '../hooks/opencode-modelos.ts'
 import { FALLOS_SEGUIDOS_ESCALA, INACTIVIDAD_MIN_POR_DEFECTO, MAX_PARALELO, REINTENTOS_ARRANQUE, Registro, Semaforo, contarCambios, esErrorDeArranque, esMasiva, inactivo, resumenEstado, textoAvisoGrupo } from '../hooks/asincrono.ts'
 
 const VERSION = JSON.parse(fs.readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8').replace(/^﻿/, '')).version
@@ -33,9 +33,15 @@ const CONFIG = (() => {
 // ellos solo ven preguntar y pedir_permiso, así un agente no puede volver a repartir trabajo.
 const ES_TRABAJADOR = process.env.CENTRO_TRABAJADOR === '1'
 
-const OPENCODE_DEFECTO = (CONFIG.opencodeIncluirGo === true || CONFIG.opencodeIncluirGo === 'true') && !CONFIG.modelos?.opencode
-  ? [...SNAPSHOT_GRATIS, ...SNAPSHOT_GO]
-  : SNAPSHOT_GRATIS
+const INCLUIR_GO_MCP = CONFIG.opencodeIncluirGo === true || CONFIG.opencodeIncluirGo === 'true'
+const OPENCODE_FIJO_MCP = Boolean(CONFIG.modelos?.opencode || process.env.CENTRO_MODELOS)
+const leerGeneradaMcp = () => {
+  try { return leerListaGenerada(fs.readFileSync(path.join(CASA, 'modelos-opencode.json'), 'utf8'), Date.now()) } catch { return undefined }
+}
+const generadaMcp = OPENCODE_FIJO_MCP ? undefined : leerGeneradaMcp()
+const OPENCODE_DEFECTO = generadaMcp
+  ? (INCLUIR_GO_MCP ? [...generadaMcp.gratis, ...generadaMcp.go] : [...generadaMcp.gratis])
+  : INCLUIR_GO_MCP && !CONFIG.modelos?.opencode ? [...SNAPSHOT_GRATIS, ...SNAPSHOT_GO] : [...SNAPSHOT_GRATIS]
 const MODELOS = {
   // Por defecto: modelos gratis de OpenCode Zen + contributor. Los Go (cuota) solo con opencodeIncluirGo en config.
   opencode: OPENCODE_DEFECTO,
@@ -85,7 +91,12 @@ function catalogoParaPagina() {
 // CENTRO_SIN_CATALOGO=1: pruebas sin red ni Ollama, con el catálogo que ellas mismas dejen en disco.
 // Los agentes que lanza el centro también cargan este servidor: ellos no lo refrescan (lo haría cada trabajo).
 if (process.env.CENTRO_SIN_CATALOGO !== '1' && !ES_TRABAJADOR)
-  void actualizarCatalogo({ modelos: MODELOS, enLinea: CONFIG.catalogoEnLinea !== false }).then(() => { catalogoLeidoEn = 0 }).catch(() => undefined)
+  void actualizarCatalogo({ modelos: MODELOS, enLinea: CONFIG.catalogoEnLinea !== false }).then(() => {
+    catalogoLeidoEn = 0
+    if (OPENCODE_FIJO_MCP) return
+    const g = leerGeneradaMcp()
+    if (g) MODELOS.opencode.splice(0, MODELOS.opencode.length, ...(INCLUIR_GO_MCP ? [...g.gratis, ...g.go] : g.gratis))
+  }).catch(() => undefined)
 
 // ---------- Estado de este chat ----------
 const ID = 'opencode-' + new Date().toISOString().replace(/\D/g, '').slice(0, 14)

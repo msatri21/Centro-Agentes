@@ -23,7 +23,7 @@ fs.mkdirSync(CHATS, { recursive: true })
 fs.mkdirSync(SANDBOX, { recursive: true })
 fs.writeFileSync(path.join(TMP, 'clave.txt'), CLAVE)
 
-const MODELOS = ['opencode/deepseek-v4.1-flash-free', 'opencode/glm-5.3-flash-free', 'opencode/minimax-m3.1-flash-free', 'opencode/nemotron-3-ultra-free', 'opencode/big-pickle']
+const MODELOS = ['opencode/deepseek-v4.1-flash-free', 'opencode/mimo-v2.6-flash-free', 'opencode/hy4-flash-free', 'opencode/big-pickle']
 const dormir = ms => new Promise(r => setTimeout(r, ms))
 const hora = () => new Date().toLocaleTimeString('es')
 const log = (...a) => console.log(`[${hora()}]`, ...a)

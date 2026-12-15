@@ -164,6 +164,8 @@ Por defecto OpenCode usa solo modelos gratis de su propio servicio (Zen/Go), nun
 
 Si fijas `opencodeModels` a mano, se usa tu lista tal cual (y `opencodeIncluirGo` no añade nada).
 
+La lista de modelos de OpenCode se regenera sola al abrir Claude Code o al arrancar el centro: las listas de Zen y Go se consultan como mucho una vez al día y el resultado se guarda en `~/.centro-agentes/modelos-opencode.json`, con respaldo en los snapshots incluidos en el plugin si ese archivo falta, no vale o tiene más de 7 días.
+
 ## Cómo arranca /mst y el cerebro global
 
 1. **El enlace primero.** Al escribir `/mst <tarea>`, lo primero que ves es el enlace del centro de agentes de ese chat (y el jefe lo repite como su primer mensaje).
