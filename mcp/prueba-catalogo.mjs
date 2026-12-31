@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { actualizar, leerCatalogo, rutaCatalogo } from './catalogo.mjs'
+import { actualizar, leerCatalogo, revisarOpencode, rutaCatalogo, rutaModelosOpencode } from './catalogo.mjs'
 
 const temporal = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mst-catalogo-'))
 let hechas = 0
@@ -128,6 +128,18 @@ await prueba('modelos-opencode.json se genera tras descargar zen/go y no se toca
   assert.deepEqual(JSON.parse(fs.readFileSync(archivo, 'utf8')), esperado)
   await actualizar({ casa, modelos: completar(), ahora: ahora + 3600000, forzar: true, ...fabrica({ fallaRed: true }) })
   assert.deepEqual(JSON.parse(fs.readFileSync(archivo, 'utf8')), esperado)
+  fs.rmSync(casa, { recursive: true, force: true })
+})
+await prueba('revisarOpencode consulta siempre, aunque el catálogo siga vigente, y sin red conserva la lista', async () => {
+  const casa = temporal(), ahora = Date.UTC(2026, 0, 1), leer = () => JSON.parse(fs.readFileSync(rutaModelosOpencode(casa), 'utf8'))
+  await actualizar({ casa, modelos: completar(), ahora, ...fabrica() })
+  const modelo = id => ({ id, type: 'chat', cost: { text: { input: { price: 0 }, output: { price: 0 } } }, capabilities: { tools: { supported: true } } })
+  const pedidas = []
+  const r = await revisarOpencode({ casa, ahora: ahora + 1000, descargar: async url => { pedidas.push(url); return JSON.stringify({ data: [modelo(String(url).includes('/go/') ? 'nuevo-go' : 'nuevo-zen')] }) } })
+  assert.equal(pedidas.length, 2); assert.equal(r.fuentes.every(f => f.ok), true)
+  assert.deepEqual(leer().gratis, ['opencode/nuevo-zen', 'opencode-go/nuevo-go'])
+  const sinRed = await revisarOpencode({ casa, ahora: ahora + 2000, ...fabrica({ fallaRed: true }) })
+  assert.equal(sinRed.fuentes.every(f => !f.ok), true); assert.deepEqual(leer().gratis, ['opencode/nuevo-zen', 'opencode-go/nuevo-go'])
   fs.rmSync(casa, { recursive: true, force: true })
 })
 console.log(`\n${hechas} pruebas de catálogo pasan.`)

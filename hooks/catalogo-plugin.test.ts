@@ -4,7 +4,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { construir } from './catalogo'
 import type { Catalogo, Fuente, ModelosPorAgente } from './catalogo'
 import { ordenar } from './nucleo'
-import { refrescarCatalogo, reiniciarCatalogoParaPruebas } from './register'
+import { refrescarCatalogo, reiniciarCatalogoParaPruebas, revisarModelos } from './register'
 import { scriptFalso } from './scriptFalso'
 
 const out = (r: any) => r?.result ? JSON.parse(r.result) : r
@@ -321,3 +321,53 @@ test('refrescarCatalogo pasa los modelos y respeta --sin-linea sin lanzar excepc
   fallar = true
   await expect(refrescarCatalogo(motor, MODELOS, true)).resolves.toBeUndefined()
 })
+
+// (j) Al iniciar o seguir un chat se pregunta a OpenCode qué modelos hay, y el catálogo se rehace ya con esa lista.
+test('revisarModelos consulta OpenCode, aplica la lista y luego refresca el catálogo; no repite si acaba de hacerlo', async () => {
+  reiniciarCatalogoParaPruebas()
+  const vistos: { orden: string; opencode: string[] }[] = []
+  let lista = ''
+  const motor = {
+    env: { get: async () => 'C:\\Users\\Prueba' },
+    fs: { read: async (ruta: string) => { if (ruta.endsWith('modelos-opencode.json') && lista) return lista; throw new Error('no hay') } },
+    process: {
+      spawn: (init: any) => {
+        vistos.push({ orden: init.argv[2], opencode: JSON.parse(init.input || '{}').opencode })
+        if (init.argv[2] === 'revisar-opencode') lista = JSON.stringify({ version: 1, generado: new Date().toISOString(), gratis: ['opencode/nuevo-free'], go: ['opencode-go/de-pago'] })
+        return (async function* () {})()
+      },
+    },
+  } as any
+  const modelos = { ...MODELOS, opencode: ['opencode/viejo-free'] }
+  // Al arrancar saltan dos eventos casi a la vez: solo cuenta uno.
+  await Promise.all([1, 2].map(() => revisarModelos(motor, modelos, { enLinea: true, incluirGo: false, manual: false })))
+  expect(vistos.map(v => v.orden)).toEqual(['revisar-opencode', 'actualizar'])
+  expect(modelos.opencode).toEqual(['opencode/nuevo-free'])
+  expect(vistos[1].opencode).toEqual(['opencode/nuevo-free'])
+})
+
+test('revisarModelos no consulta OpenCode con lista fija ni sin internet', async () => {
+  for (const ajustes of [{ enLinea: true, manual: true }, { enLinea: false, manual: false }]) {
+    reiniciarCatalogoParaPruebas()
+    const ordenes: string[] = []
+    const motor = {
+      env: { get: async () => 'C:\\Users\\Prueba' },
+      fs: { read: async () => { throw new Error('no hay') } },
+      process: { spawn: (init: any) => { ordenes.push(init.argv[2]); return (async function* () {})() } },
+    } as any
+    await revisarModelos(motor, { ...MODELOS }, { incluirGo: false, ...ajustes })
+    expect(ordenes).toEqual(['actualizar'])
+  }
+})
+
+// Un caso por prueba: cada una carga el plugin de nuevo, sin la revisión reciente de la anterior.
+for (const [source, revisa] of [['resume', true], ['clear', true], ['compact', false]] as const)
+  test(`classic.SessionStart con ${source}: ${revisa ? 'revisa' : 'no revisa'} los modelos de OpenCode`, async ($, on) => {
+    base(on)
+    on('classic.SessionStart', async () => ({}))
+    const ordenes: string[] = []
+    on('process.spawn', async function* (_$: any, e: any) { ordenes.push(String(e.argv?.[2])); return { value: { code: 0, signal: null } } })
+    await ($ as any).classic.SessionStart({ hook_event_name: 'SessionStart', source, session_id: 's', transcript_path: '', cwd: 'C:/x' })
+    await new Promise(r => setTimeout(r, 50))
+    expect(ordenes).toEqual(revisa ? ['revisar-opencode', 'actualizar'] : [])
+  })

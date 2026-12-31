@@ -961,6 +961,7 @@ let catalogoLeidoEn = 0
 let catalogoLeyendo: Promise<Catalogo | undefined> | undefined
 // Solo para pruebas: olvida el catálogo leído para que cada una lea el suyo del disco simulado.
 export function reiniciarCatalogoParaPruebas(): void {
+  modelosRevisadosEn = 0
   catalogoMemoria = undefined
   catalogoLeidoEn = 0
   catalogoLeyendo = undefined
@@ -981,21 +982,25 @@ export async function leerCatalogoPlugin($: EngineInterface): Promise<Catalogo |
   return catalogoLeyendo
 }
 
-export async function refrescarCatalogo($: EngineInterface, modelos: Modelos, enLinea: boolean): Promise<void> {
+async function correrCatalogo($: EngineInterface, args: string[], input: string): Promise<void> {
   try {
     let raiz = ''
     try { raiz = $.plugin.root } catch {}
-    const flujo = $.process.spawn({ argv: ['node', `${raiz}/mcp/catalogo.mjs`, 'actualizar', ...(!enLinea ? ['--sin-linea'] : [])], input: JSON.stringify(modelos) })
+    const flujo = $.process.spawn({ argv: ['node', `${raiz}/mcp/catalogo.mjs`, ...args], input })
     for await (const _parte of flujo) {}
     await flujo.result
   } catch {}
+}
+
+export async function refrescarCatalogo($: EngineInterface, modelos: Modelos, enLinea: boolean): Promise<void> {
+  await correrCatalogo($, ['actualizar', ...(!enLinea ? ['--sin-linea'] : [])], JSON.stringify(modelos))
   catalogoLeidoEn = 0
   catalogoLeyendo = undefined
   await leerCatalogoPlugin($).catch(() => undefined)
 }
 
 // Lista de OpenCode generada por mcp/catalogo.mjs en ~/.centro-agentes/modelos-opencode.json (carpetaWeb):
-// aquí solo se lee; la regeneración caduca a las 24 h en catalogo.mjs (CADUCA_MS/caducado). Sin archivo válido quedan los snapshots.
+// aquí solo se lee; se regenera en cada inicio de chat (revisarModelos). Sin archivo válido quedan los snapshots.
 async function actualizarModelosOpencode($: EngineInterface, modelos: Modelos, incluirGo: boolean, manual: boolean): Promise<void> {
   if (manual) return
   try {
@@ -1003,6 +1008,17 @@ async function actualizarModelosOpencode($: EngineInterface, modelos: Modelos, i
     const g = leerListaGenerada(texto, Date.now())
     if (g) modelos.opencode.splice(0, modelos.opencode.length, ...(incluirGo ? [...g.gratis, ...g.go] : g.gratis))
   } catch {}
+}
+
+// Al iniciar o seguir un chat: pregunta a OpenCode qué modelos hay ahora y rehace el catálogo si la lista cambió.
+let modelosRevisadosEn = 0
+export async function revisarModelos($: EngineInterface, modelos: Modelos, a: { enLinea: boolean; incluirGo: boolean; manual: boolean }): Promise<void> {
+  // Al arrancar saltan session.start y classic.SessionStart casi a la vez: con uno basta.
+  if (Date.now() - modelosRevisadosEn < 60_000) return
+  modelosRevisadosEn = Date.now()
+  if (a.enLinea && !a.manual) await correrCatalogo($, ['revisar-opencode'], '')
+  await actualizarModelosOpencode($, modelos, a.incluirGo, a.manual)
+  await refrescarCatalogo($, modelos, a.enLinea)
 }
 
 // --- El cerebro global: lo aprendido en todos los chats (~/.centro-agentes/cerebro.json) ---
@@ -2118,6 +2134,7 @@ export const register: Register = (on, options) => {
     aider: lista(opt.aiderModels, ['ollama_chat/gpt-oss:120b-cloud', 'ollama_chat/beam:cloud', 'ollama_chat/gemma4:31b-cloud']),
     claude: lista(opt.claudeModels, ['haiku', 'sonnet', 'opus']),
   }, opt.agentesPermitidos) as Modelos
+  const ajustesRevision = { enLinea: opt.catalogoEnLinea !== false, incluirGo, manual: opencodeManual }
   const timeoutMs = Math.min(10, Math.max(1, Number(opt.timeoutMin ?? 8))) * 60_000
   limiteInactividadMs = Math.min(120, Math.max(10, Number(opt.inactividadMin ?? INACTIVIDAD_MIN_POR_DEFECTO))) * 60_000
   contexto = { modelos, timeoutMs }
@@ -2136,9 +2153,7 @@ export const register: Register = (on, options) => {
     rutaProyecto = e.cwd
     await restaurarEstado($).catch(() => undefined)
     await actualizarModelosOpencode($, modelos, incluirGo, opencodeManual).catch(() => undefined)
-    void refrescarCatalogo($, modelos, opt.catalogoEnLinea !== false)
-      .then(() => actualizarModelosOpencode($, modelos, incluirGo, opencodeManual))
-      .catch(() => undefined)
+    void revisarModelos($, modelos, ajustesRevision).catch(() => undefined)
     $.clock.every(2000, () => guardarEstado($))
     $.clock.every(60_000, () => void vigilar($).catch(() => undefined))
     if (barraEstado) barraEstado.cancel()
@@ -2326,7 +2341,8 @@ export const register: Register = (on, options) => {
   // El nombre del chat: su título si Claude Code lo trae al empezar o reanudar.
   on('classic.SessionStart', async ($, e, next) => {
     if (e.session_title) nombreChat = e.session_title
-    await actualizarModelosOpencode($, modelos, incluirGo, opencodeManual).catch(() => undefined)
+    // session.start solo salta una vez por proceso: /resume y /clear llegan únicamente por aquí. Compactar no es empezar ni seguir.
+    if (e.source !== 'compact') void revisarModelos($, modelos, ajustesRevision).catch(() => undefined)
     return next(e)
     // Si algo falla aquí, el chat arranca igual.
   }).catch(async (_$, e, next) => next(e))

@@ -83,6 +83,30 @@ async function guardar(casa, catalogo) {
   return mensaje ? `No se pudo guardar el catálogo: ${mensaje}` : undefined
 }
 
+// Qué modelos ofrece OpenCode ahora mismo. Son dos descargas pequeñas (menos de 1 s): se hace en cada inicio de chat,
+// sin mirar si el catálogo sigue vigente. Si algo falla, la lista anterior ni se toca.
+export async function revisarOpencode({ casa = os.homedir(), ahora = Date.now(), descargar = descargarReal } = {}) {
+  const fuentes = [], fecha = fechaDe(ahora)
+  const bajar = async (nombre, url) => {
+    try {
+      const json = JSON.parse(await descargar(url, { timeoutMs: 60000, maxBytes: 2_000_000 }))
+      if (!Array.isArray(json?.data)) throw new Error('no existe data')
+      fuentes.push({ nombre, ok: true, fecha })
+      return json.data
+    } catch (error) { fuentes.push({ nombre, ok: false, fecha, nota: error?.message ?? String(error) }) }
+  }
+  const [zen, go] = await Promise.all([bajar('opencode-zen', OPENCODE_ZEN), bajar('opencode-go', OPENCODE_GO)])
+  if (!zen || !go) return { fuentes }
+  // Gratis sin Go y Go aparte (sin las gratis).
+  try {
+    const gratis = modelosPorDefecto({ zen, go, incluirGo: false })
+    const listaGo = modelosPorDefecto({ zen, go, incluirGo: true }).filter(id => !gratis.includes(id))
+    const mensaje = await escribirAtomico(rutaModelosOpencode(casa), { version: 1, generado: new Date(ahora).toISOString(), gratis, go: listaGo })
+    if (mensaje) throw new Error(mensaje)
+  } catch (error) { fuentes.push({ nombre: 'lista-opencode', ok: false, fecha, nota: error?.message ?? String(error) }) }
+  return { fuentes, opencode: { zen, go } }
+}
+
 export async function actualizar({ casa = os.homedir(), modelos, enLinea = true, forzar = false, ahora = Date.now(), ejecutar = ejecutarReal, descargar = descargarReal } = {}) {
   try {
     const completos = Object.fromEntries(agentes.map(a => [a, Array.isArray(modelos?.[a]) ? modelos[a] : []]))
@@ -136,25 +160,9 @@ export async function actualizar({ casa = os.homedir(), modelos, enLinea = true,
         } else fuentes.push({ nombre: 'models.dev', ok: false, fecha: fechaDe(ahora), nota: falloRed ? `no se obtuvo models.dev ni caché local: ${falloRed}` : 'no se obtuvo models.dev ni caché local' })
       }
       if (enLinea) {
-        let zen, go, falloZen, falloGo
-        try { const json = JSON.parse(await descargar(OPENCODE_ZEN, { timeoutMs: 60000, maxBytes: 2_000_000 })); if (!Array.isArray(json?.data)) throw new Error('no existe data'); zen = json.data }
-        catch (error) { falloZen = error?.message ?? String(error) }
-        try { const json = JSON.parse(await descargar(OPENCODE_GO, { timeoutMs: 60000, maxBytes: 2_000_000 })); if (!Array.isArray(json?.data)) throw new Error('no existe data'); go = json.data }
-        catch (error) { falloGo = error?.message ?? String(error) }
-        if (zen) fuentes.push({ nombre: 'opencode-zen', ok: true, fecha: fechaDe(ahora) })
-        else fuentes.push({ nombre: 'opencode-zen', ok: false, fecha: fechaDe(ahora), nota: falloZen })
-        if (go) fuentes.push({ nombre: 'opencode-go', ok: true, fecha: fechaDe(ahora) })
-        else fuentes.push({ nombre: 'opencode-go', ok: false, fecha: fechaDe(ahora), nota: falloGo })
-        if (zen && go) {
-          opencode = { zen, go }
-          // Lista de OpenCode autogenerada: gratis sin Go y Go aparte (sin las gratis); si la descarga falló, ni se toca.
-          try {
-            const gratis = modelosPorDefecto({ zen, go, incluirGo: false })
-            const listaGo = modelosPorDefecto({ zen, go, incluirGo: true }).filter(id => !gratis.includes(id))
-            const mensaje = await escribirAtomico(rutaModelosOpencode(casa), { version: 1, generado: new Date(ahora).toISOString(), gratis, go: listaGo })
-            if (mensaje) throw new Error(mensaje)
-          } catch (error) { fuentes.push({ nombre: 'lista-opencode', ok: false, fecha: fechaDe(ahora), nota: error?.message ?? String(error) }) }
-        }
+        const revision = await revisarOpencode({ casa, ahora, descargar })
+        fuentes.push(...revision.fuentes)
+        opencode = revision.opencode
       }
     }
     const catalogo = construir(completos, { ollama, modelsDev, opencode }, ahora, fuentes)
@@ -172,7 +180,11 @@ async function main(argv) {
   const opcion = nombre => { const i = args.indexOf(nombre); return i >= 0 ? args[i + 1] : undefined }
   const casa = opcion('--casa') ? path.resolve(opcion('--casa')) : os.homedir()
   if (orden === 'leer') return leerCatalogo(casa) ?? { existe: false }
-  if (orden !== 'actualizar') throw new Error('Uso: node mcp/catalogo.mjs actualizar [--forzar] [--sin-linea] [--casa <carpeta>] | leer [--casa <carpeta>]')
+  if (orden === 'revisar-opencode') {
+    const { fuentes } = await revisarOpencode({ casa })
+    return { ok: fuentes.every(f => f.ok), fuentes }
+  }
+  if (orden !== 'actualizar') throw new Error('Uso: node mcp/catalogo.mjs actualizar [--forzar] [--sin-linea] [--casa <carpeta>] | revisar-opencode [--casa <carpeta>] | leer [--casa <carpeta>]')
   const entrada = JSON.parse(fs.readFileSync(0, 'utf8'))
   // Acepta el objeto de modelos directo ({ ollama: [...], ... }) o envuelto en { modelos: ... }.
   const resultado = await actualizar({ casa, modelos: entrada?.modelos ?? entrada ?? {}, forzar: args.includes('--forzar'), enLinea: !args.includes('--sin-linea') })

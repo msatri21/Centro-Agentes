@@ -138,7 +138,7 @@ Los agentes no editan el archivo: si ven trabajo nuevo, lo apuntan al final de s
 **Cómo se arma.** Solo, en segundo plano al empezar cada sesión, sin hacer esperar al jefe:
 
 - **Ollama:** con `ollama show` en vivo, para los modelos del agente `ollama` y los `ollama/`, `ollama_chat/` y `ollama-local/` de los demás.
-- **OpenCode:** con la lista pública de models.dev; se guarda en el catálogo y no se vuelve a descargar mientras el catálogo siga vigente (24 h) y la lista de modelos no cambie. Sin red, usa la caché local de OpenCode y la fuente lo anota.
+- **OpenCode:** con la lista pública de models.dev; se guarda en el catálogo y no se vuelve a descargar mientras el catálogo siga vigente (24 h) y la lista de modelos no cambie. Qué modelos hay disponibles sí se pregunta a OpenCode cada vez que se inicia o se sigue un chat (también con `/resume` y `/clear`); si la lista cambió, el catálogo se rehace. Sin red, usa la caché local de OpenCode y la fuente lo anota.
 - **Claude y Codex:** con una tabla fija del plugin (`haiku`, `sonnet`, `opus` y `chatgpt`).
 
 Se guarda en `~/.centro-agentes/catalogo.json`. Se rehace si pasan 24 h o si cambia la lista de modelos; si la última consulta falló, lo reintenta antes (una hora).
