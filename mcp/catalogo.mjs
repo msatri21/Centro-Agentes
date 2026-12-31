@@ -151,8 +151,9 @@ export async function actualizar({ casa = os.homedir(), modelos, enLinea = true,
           try {
             const gratis = modelosPorDefecto({ zen, go, incluirGo: false })
             const listaGo = modelosPorDefecto({ zen, go, incluirGo: true }).filter(id => !gratis.includes(id))
-            await escribirAtomico(rutaModelosOpencode(casa), { version: 1, generado: new Date(ahora).toISOString(), gratis, go: listaGo })
-          } catch {}
+            const mensaje = await escribirAtomico(rutaModelosOpencode(casa), { version: 1, generado: new Date(ahora).toISOString(), gratis, go: listaGo })
+            if (mensaje) throw new Error(mensaje)
+          } catch (error) { fuentes.push({ nombre: 'lista-opencode', ok: false, fecha: fechaDe(ahora), nota: error?.message ?? String(error) }) }
         }
       }
     }

@@ -109,9 +109,10 @@ export function construir(modelos: ModelosPorAgente, datos: { ollama?: Record<st
     let origen: Origen | undefined
     const nombreOllama = modeloOllamaDe(agente, modelo)
     if (nombreOllama !== undefined && datos.ollama?.[nombreOllama]) { dato = datos.ollama[nombreOllama]; origen = 'ollama' }
-    else if (agente === 'opencode' && modelo.startsWith('opencode/')) {
-      const idDev = modelo.slice('opencode/'.length)
-      const catalogoDev = esObjeto(modelosDev.opencode) && esObjeto(modelosDev.opencode.models) ? modelosDev.opencode.models : modelosDev
+    else if (agente === 'opencode' && /^opencode(-go)?\//.test(modelo)) {
+      const [proveedor, idDev] = modelo.split('/')
+      const deProveedor = modelosDev[proveedor]
+      const catalogoDev = esObjeto(deProveedor) && esObjeto(deProveedor.models) ? deProveedor.models : modelosDev
       if (catalogoDev[idDev] !== undefined) {
         const dev = desdeModelsDev(catalogoDev[idDev])
         if (Object.keys(dev.capacidades).length) { dato = dev; origen = 'models.dev' }

@@ -120,7 +120,7 @@ await prueba('modelos-opencode.json se genera tras descargar zen/go y no se toca
   const descargar = async url => String(url).includes('/zen/go/')
     ? JSON.stringify({ data: [modelo('beam-contributor', 0, { go: { monthly_usage: null, training: true } }), modelo('deepseek-v4.1-flash', 0.15, { go: { monthly_usage: { go: 100, 'go-plus': 200, 'go-teams': 105 }, training: false } })] })
     : String(url).includes('/zen/v1/')
-      ? JSON.stringify({ data: [modelo('big-pickle', 0), modelo('claude-fable-5', 10)] })
+      ? JSON.stringify({ data: [{ id: 'gpt-live-1', type: 'realtime', cost: { audio: { input: { unit: 'minute', price: 0.05 } } }, capabilities: { tools: { supported: true } } }, modelo('big-pickle', 0), modelo('claude-fable-5', 10)] })
       : dev
   await actualizar({ casa, modelos: completar(), ahora, ...fabrica(), descargar })
   const archivo = path.join(casa, '.centro-agentes', 'modelos-opencode.json')
