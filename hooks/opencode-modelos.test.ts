@@ -74,6 +74,17 @@ test('modelosPorDefecto nunca incluye paga ni no-chat ni sin tools', () => {
   expect(todos.includes('opencode-go/jev-1.14')).toBe(false)
 })
 
+test('un modelo sin precio de texto (audio, video) no rompe la lista ni cuenta como gratis', () => {
+  const herramientas = { tools: { supported: true } }
+  const conAudio = [
+    { id: 'gpt-live-1', type: 'realtime', cost: { audio: { input: { unit: 'minute', price: 0.05 } } }, capabilities: herramientas },
+    { id: 'chat-sin-precio', type: 'chat', cost: {}, capabilities: herramientas },
+    ...zen,
+  ] as ModeloZen[]
+  expect(modelosPorDefecto({ zen: conAudio, go, incluirGo: true })).toEqual(modelosPorDefecto({ zen, go, incluirGo: true }))
+  expect(clasificarOpencode('opencode/gpt-live-1', conAudio, go)).toEqual({ clase: 'paga', entrena: false })
+})
+
 const AHORA_GENERADA = Date.UTC(2026, 0, 8)
 const jsonGenerada = (extra: Record<string, unknown> = {}) => JSON.stringify({
   version: 1,

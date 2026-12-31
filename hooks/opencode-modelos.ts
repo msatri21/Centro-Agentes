@@ -3,7 +3,7 @@ export type ClaseModelo = 'gratis' | 'contributor' | 'go' | 'paga'
 export type ModeloZen = {
   id: string
   type: string
-  cost: { text: { input: { price: number }; output: { price: number } } }
+  cost: { text?: { input?: { price: number }; output?: { price: number } } }
   capabilities: { tools: { supported: boolean } }
 }
 
@@ -13,8 +13,9 @@ export type ModeloGo = ModeloZen & {
 
 type Modelo = ModeloZen | ModeloGo
 
+// Los modelos de audio, imagen o video no traen precio de texto: queda undefined, que nunca cuenta como gratis.
 function precio(m: Modelo) {
-  return { in: m.cost.text.input.price, out: m.cost.text.output.price }
+  return { in: m.cost?.text?.input?.price, out: m.cost?.text?.output?.price }
 }
 
 function toolsOk(m: Modelo) {

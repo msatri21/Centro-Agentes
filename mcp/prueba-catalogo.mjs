@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { actualizar, leerCatalogo, rutaCatalogo } from './catalogo.mjs'
+import { actualizar, leerCatalogo, revisarOpencode, rutaCatalogo, rutaModelosOpencode } from './catalogo.mjs'
 
 const temporal = () => fs.mkdtempSync(path.join(os.tmpdir(), 'mst-catalogo-'))
 let hechas = 0
@@ -120,7 +120,7 @@ await prueba('modelos-opencode.json se genera tras descargar zen/go y no se toca
   const descargar = async url => String(url).includes('/zen/go/')
     ? JSON.stringify({ data: [modelo('beam-contributor', 0, { go: { monthly_usage: null, training: true } }), modelo('deepseek-v4.1-flash', 0.15, { go: { monthly_usage: { go: 100, 'go-plus': 200, 'go-teams': 105 }, training: false } })] })
     : String(url).includes('/zen/v1/')
-      ? JSON.stringify({ data: [modelo('big-pickle', 0), modelo('claude-fable-5', 10)] })
+      ? JSON.stringify({ data: [{ id: 'gpt-live-1', type: 'realtime', cost: { audio: { input: { unit: 'minute', price: 0.05 } } }, capabilities: { tools: { supported: true } } }, modelo('big-pickle', 0), modelo('claude-fable-5', 10)] })
       : dev
   await actualizar({ casa, modelos: completar(), ahora, ...fabrica(), descargar })
   const archivo = path.join(casa, '.centro-agentes', 'modelos-opencode.json')
@@ -128,6 +128,21 @@ await prueba('modelos-opencode.json se genera tras descargar zen/go y no se toca
   assert.deepEqual(JSON.parse(fs.readFileSync(archivo, 'utf8')), esperado)
   await actualizar({ casa, modelos: completar(), ahora: ahora + 3600000, forzar: true, ...fabrica({ fallaRed: true }) })
   assert.deepEqual(JSON.parse(fs.readFileSync(archivo, 'utf8')), esperado)
+  fs.rmSync(casa, { recursive: true, force: true })
+})
+await prueba('revisarOpencode consulta siempre, aunque el catálogo siga vigente, y sin red conserva la lista', async () => {
+  const casa = temporal(), ahora = Date.UTC(2026, 0, 1), leer = () => JSON.parse(fs.readFileSync(rutaModelosOpencode(casa), 'utf8'))
+  await actualizar({ casa, modelos: completar(), ahora, ...fabrica() })
+  const modelo = id => ({ id, type: 'chat', cost: { text: { input: { price: 0 }, output: { price: 0 } } }, capabilities: { tools: { supported: true } } })
+  const pedidas = []
+  const r = await revisarOpencode({ casa, ahora: ahora + 1000, descargar: async url => { pedidas.push(url); return JSON.stringify({ data: [modelo(String(url).includes('/go/') ? 'nuevo-go' : 'nuevo-zen')] }) } })
+  assert.equal(pedidas.length, 2); assert.equal(r.fuentes.every(f => f.ok), true)
+  assert.deepEqual(leer().gratis, ['opencode/nuevo-zen', 'opencode-go/nuevo-go'])
+  // Una respuesta correcta pero vacía es una avería de OpenCode, no que se hayan acabado los modelos.
+  const vacia = await revisarOpencode({ casa, ahora: ahora + 1500, descargar: async url => JSON.stringify({ data: String(url).includes('/go/') ? [] : [modelo('nuevo-zen')] }) })
+  assert.equal(vacia.fuentes.find(f => f.nombre === 'opencode-go').ok, false); assert.deepEqual(leer().gratis, ['opencode/nuevo-zen', 'opencode-go/nuevo-go'])
+  const sinRed = await revisarOpencode({ casa, ahora: ahora + 2000, ...fabrica({ fallaRed: true }) })
+  assert.equal(sinRed.fuentes.every(f => !f.ok), true); assert.deepEqual(leer().gratis, ['opencode/nuevo-zen', 'opencode-go/nuevo-go'])
   fs.rmSync(casa, { recursive: true, force: true })
 })
 console.log(`\n${hechas} pruebas de catálogo pasan.`)

@@ -14,7 +14,7 @@ import { consultar as consultarCerebro, preferir, recomendar, registrar } from '
 import { CATEGORIAS, ESPERA_RESPUESTA_MS, PROTOCOLO_AGENTE, abiertas, permitidaSiempre, respuestaDe, resultadoParaAgente } from '../hooks/consultas.ts'
 import { detectarNecesidades, entradaDe, filasModelos, filtrarPorCapacidad } from '../hooks/catalogo.ts'
 import { transaccion, leer as leerTareas, resumenDe } from './tareas.mjs'
-import { actualizar as actualizarCatalogo, leerCatalogo } from './catalogo.mjs'
+import { actualizar as actualizarCatalogo, leerCatalogo, revisarOpencode } from './catalogo.mjs'
 import { leerListaGenerada, SNAPSHOT_GO, SNAPSHOT_GRATIS } from '../hooks/opencode-modelos.ts'
 import { FALLOS_SEGUIDOS_ESCALA, INACTIVIDAD_MIN_POR_DEFECTO, MAX_PARALELO, REINTENTOS_ARRANQUE, Registro, Semaforo, contarCambios, esErrorDeArranque, esMasiva, inactivo, resumenEstado, textoAvisoGrupo } from '../hooks/asincrono.ts'
 
@@ -91,12 +91,16 @@ function catalogoParaPagina() {
 // CENTRO_SIN_CATALOGO=1: pruebas sin red ni Ollama, con el catálogo que ellas mismas dejen en disco.
 // Los agentes que lanza el centro también cargan este servidor: ellos no lo refrescan (lo haría cada trabajo).
 if (process.env.CENTRO_SIN_CATALOGO !== '1' && !ES_TRABAJADOR)
-  void actualizarCatalogo({ modelos: MODELOS, enLinea: CONFIG.catalogoEnLinea !== false }).then(() => {
+  void (async () => {
+    const enLinea = CONFIG.catalogoEnLinea !== false
+    if (!OPENCODE_FIJO_MCP) {
+      if (enLinea) await revisarOpencode()
+      const g = leerGeneradaMcp()
+      if (g) MODELOS.opencode.splice(0, MODELOS.opencode.length, ...(INCLUIR_GO_MCP ? [...g.gratis, ...g.go] : g.gratis))
+    }
+    await actualizarCatalogo({ modelos: MODELOS, enLinea })
     catalogoLeidoEn = 0
-    if (OPENCODE_FIJO_MCP) return
-    const g = leerGeneradaMcp()
-    if (g) MODELOS.opencode.splice(0, MODELOS.opencode.length, ...(INCLUIR_GO_MCP ? [...g.gratis, ...g.go] : g.gratis))
-  }).catch(() => undefined)
+  })().catch(() => undefined)
 
 // ---------- Estado de este chat ----------
 const ID = 'opencode-' + new Date().toISOString().replace(/\D/g, '').slice(0, 14)
