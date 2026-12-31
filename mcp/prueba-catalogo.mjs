@@ -138,6 +138,9 @@ await prueba('revisarOpencode consulta siempre, aunque el catálogo siga vigente
   const r = await revisarOpencode({ casa, ahora: ahora + 1000, descargar: async url => { pedidas.push(url); return JSON.stringify({ data: [modelo(String(url).includes('/go/') ? 'nuevo-go' : 'nuevo-zen')] }) } })
   assert.equal(pedidas.length, 2); assert.equal(r.fuentes.every(f => f.ok), true)
   assert.deepEqual(leer().gratis, ['opencode/nuevo-zen', 'opencode-go/nuevo-go'])
+  // Una respuesta correcta pero vacía es una avería de OpenCode, no que se hayan acabado los modelos.
+  const vacia = await revisarOpencode({ casa, ahora: ahora + 1500, descargar: async url => JSON.stringify({ data: String(url).includes('/go/') ? [] : [modelo('nuevo-zen')] }) })
+  assert.equal(vacia.fuentes.find(f => f.nombre === 'opencode-go').ok, false); assert.deepEqual(leer().gratis, ['opencode/nuevo-zen', 'opencode-go/nuevo-go'])
   const sinRed = await revisarOpencode({ casa, ahora: ahora + 2000, ...fabrica({ fallaRed: true }) })
   assert.equal(sinRed.fuentes.every(f => !f.ok), true); assert.deepEqual(leer().gratis, ['opencode/nuevo-zen', 'opencode-go/nuevo-go'])
   fs.rmSync(casa, { recursive: true, force: true })

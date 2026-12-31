@@ -1012,13 +1012,18 @@ async function actualizarModelosOpencode($: EngineInterface, modelos: Modelos, i
 
 // Al iniciar o seguir un chat: pregunta a OpenCode qué modelos hay ahora y rehace el catálogo si la lista cambió.
 let modelosRevisadosEn = 0
+let revisandoModelos = false
 export async function revisarModelos($: EngineInterface, modelos: Modelos, a: { enLinea: boolean; incluirGo: boolean; manual: boolean }): Promise<void> {
   // Al arrancar saltan session.start y classic.SessionStart casi a la vez: con uno basta.
-  if (Date.now() - modelosRevisadosEn < 60_000) return
+  // Y con la red lenta una revisión puede durar más de 60 s: otra a la vez podría acabar antes y quedar pisada por la vieja.
+  if (revisandoModelos || Date.now() - modelosRevisadosEn < 60_000) return
   modelosRevisadosEn = Date.now()
-  if (a.enLinea && !a.manual) await correrCatalogo($, ['revisar-opencode'], '')
-  await actualizarModelosOpencode($, modelos, a.incluirGo, a.manual)
-  await refrescarCatalogo($, modelos, a.enLinea)
+  revisandoModelos = true
+  try {
+    if (a.enLinea && !a.manual) await correrCatalogo($, ['revisar-opencode'], '')
+    await actualizarModelosOpencode($, modelos, a.incluirGo, a.manual)
+    await refrescarCatalogo($, modelos, a.enLinea)
+  } finally { revisandoModelos = false }
 }
 
 // --- El cerebro global: lo aprendido en todos los chats (~/.centro-agentes/cerebro.json) ---

@@ -346,6 +346,30 @@ test('revisarModelos consulta OpenCode, aplica la lista y luego refresca el cat�
   expect(vistos[1].opencode).toEqual(['opencode/nuevo-free'])
 })
 
+test('revisarModelos no se solapa con otra revisión que tarda más que el freno de 60 s', async () => {
+  reiniciarCatalogoParaPruebas()
+  const ordenes: string[] = []
+  let soltar = () => {}
+  const lenta = new Promise<void>(r => { soltar = r })
+  const motor = {
+    env: { get: async () => 'C:\\Users\\Prueba' },
+    fs: { read: async () => { throw new Error('no hay') } },
+    process: { spawn: (init: any) => { ordenes.push(init.argv[2]); return (async function* () { await lenta })() } },
+  } as any
+  const ajustes = { enLinea: true, incluirGo: false, manual: false }
+  const primera = revisarModelos(motor, { ...MODELOS }, ajustes)
+  // El freno de 60 s ya venció (reiniciar lo pone a cero), pero la primera sigue en marcha.
+  reiniciarCatalogoParaPruebas()
+  const segunda = revisarModelos(motor, { ...MODELOS }, ajustes)
+  soltar()
+  await Promise.all([primera, segunda])
+  expect(ordenes).toEqual(['revisar-opencode', 'actualizar'])
+  // Terminada la lenta, el siguiente chat sí revisa.
+  reiniciarCatalogoParaPruebas()
+  await revisarModelos(motor, { ...MODELOS }, ajustes)
+  expect(ordenes).toHaveLength(4)
+})
+
 test('revisarModelos no consulta OpenCode con lista fija ni sin internet', async () => {
   for (const ajustes of [{ enLinea: true, manual: true }, { enLinea: false, manual: false }]) {
     reiniciarCatalogoParaPruebas()
@@ -361,7 +385,7 @@ test('revisarModelos no consulta OpenCode con lista fija ni sin internet', async
 })
 
 // Un caso por prueba: cada una carga el plugin de nuevo, sin la revisión reciente de la anterior.
-for (const [source, revisa] of [['resume', true], ['clear', true], ['compact', false]] as const)
+for (const [source, revisa] of [['resume', true], ['clear', true], ['fork', true], ['compact', false]] as const)
   test(`classic.SessionStart con ${source}: ${revisa ? 'revisa' : 'no revisa'} los modelos de OpenCode`, async ($, on) => {
     base(on)
     on('classic.SessionStart', async () => ({}))

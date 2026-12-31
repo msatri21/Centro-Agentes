@@ -90,7 +90,7 @@ export async function revisarOpencode({ casa = os.homedir(), ahora = Date.now(),
   const bajar = async (nombre, url) => {
     try {
       const json = JSON.parse(await descargar(url, { timeoutMs: 60000, maxBytes: 2_000_000 }))
-      if (!Array.isArray(json?.data)) throw new Error('no existe data')
+      if (!Array.isArray(json?.data) || !json.data.length) throw new Error('sin modelos en data')
       fuentes.push({ nombre, ok: true, fecha })
       return json.data
     } catch (error) { fuentes.push({ nombre, ok: false, fecha, nota: error?.message ?? String(error) }) }
